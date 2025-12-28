@@ -22,6 +22,8 @@
   const STORE_ACTIVITIES = "activities";
   const STORE_INVITATIONS = "invitations";
   const STORE_NOTIFICATIONS = "notifications";
+  const STORE_NEWS = "news";
+  const STORE_AI = "ai";
   const STORE_AUDIT = "audit";
   const STORE_RESETS = "resets";
   const STORE_MASTER = "master";
