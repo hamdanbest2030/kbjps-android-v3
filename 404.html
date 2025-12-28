@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>Log Masuk – KB‑JPS</title>
+  <link rel="icon" type="image/png" href="assets/logo-jps.png">
+  <link rel="stylesheet" href="css/style.css"/>
+  <link rel="stylesheet" href="css/theme.css"/>
+  <script src="js/utils.js"></script>
+  
+</head>
+<body class="neon-bg">
+<div id="kbjpsHeader"></div>
+<div class="page">
+
+<div class="card glass">
+  <img src="assets/logo-jps.png" class="logo" alt="Logo JPS"/>
+  <h2 class="neon-text-sm">Log Masuk</h2>
+
+  <form id="loginForm">
+    <input class="input" type="email" id="email" placeholder="Email" required/>
+    <input class="input" type="password" id="password" placeholder="Kata Laluan" required/>
+    <button class="btn-primary" type="submit" style="width:100%;">Log Masuk</button>
+    <div id="status" class="status" style="display:none;"></div>
+  </form>
+
+  <div class="row" style="margin-top:10px;">
+    <button class="btn-secondary" type="button" onclick="location.href='register.html'">Daftar STAFF</button>
+    <button class="btn-secondary" type="button" onclick="location.href='reset-password.html'">Reset Kata Laluan</button>
+  </div>
+
+  <p class="small" style="margin-top:10px; text-align:center;">
+    SUPERADMIN (seed): <b>superadmin@superadmin.com</b> / <b>admin123</b>
+  </p>
+</div>
+
+</div>
+<div id="kbjpsFooter"></div>
+<script>
+(async () => {
+  try { await KBJPS.ensureSeed(); } catch(e) {}
+  const user = KBJPS.auth.getLoggedInUser();
+  
+  await KBJPS.renderHeader({ title: "Log Masuk", backHref: "menu.html", showBack: false, showLogout: false });
+  KBJPS.renderFooter();
+})();
+</script>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const st = document.getElementById("status");
+  const show = (msg, type) => { st.style.display="block"; KBJPS.setStatus(st, msg, type); };
+
+  document.getElementById("loginForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    show("Memproses...", "info");
+    const email = document.getElementById("email").value;
+    const password = document.getElementById("password").value;
+    const res = await KBJPS.auth.loginUser(email, password);
+    if (res.success) {
+      show("Login berjaya. Membuka Dashboard...", "ok");
+      setTimeout(() => location.href="menu.html", 250);
+    } else {
+      show("Login gagal: " + (res.message || "Sila semak semula."), "error");
+    }
+  });
+});
+</script>
+
+</body>
+</html>

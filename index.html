@@ -1,15 +1,13 @@
 <!DOCTYPE html>
 <html lang="ms">
 <head>
-<base href="./">
-
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
   <title>Log Masuk – KB‑JPS</title>
-  <link rel="icon" type="image/png" href="./assets/logo-jps.png">
-  <link rel="stylesheet" href="./css/style.css"/>
-  <link rel="stylesheet" href="./css/theme.css"/>
-  <script src="./js/utils.js"></script>
+  <link rel="icon" type="image/png" href="assets/logo-jps.png">
+  <link rel="stylesheet" href="css/style.css"/>
+  <link rel="stylesheet" href="css/theme.css"/>
+  <script src="js/utils.js"></script>
   
 </head>
 <body class="neon-bg">
@@ -17,7 +15,7 @@
 <div class="page">
 
 <div class="card glass">
-  <img src="./assets/logo-jps.png" class="logo" alt="Logo JPS"/>
+  <img src="assets/logo-jps.png" class="logo" alt="Logo JPS"/>
   <h2 class="neon-text-sm">Log Masuk</h2>
 
   <form id="loginForm">
@@ -62,7 +60,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const res = await KBJPS.auth.loginUser(email, password);
     if (res.success) {
       show("Login berjaya. Membuka Dashboard...", "ok");
-      setTimeout(() => location.href="./menu.html", 250);
+      setTimeout(() => location.href="menu.html", 250);
     } else {
       show("Login gagal: " + (res.message || "Sila semak semula."), "error");
     }
