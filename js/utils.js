@@ -21,7 +21,7 @@ function b64ToBlob(b64, mime) {
   // Config
   // ----------------------------
   const DB_NAME = "kbjps";
-  const DB_VERSION = 4;
+  const DB_VERSION = 5;
 
   const TZ = "Asia/Kuala_Lumpur";
   const LS_USER = "kbjps_loggedInUser";
@@ -127,7 +127,15 @@ function b64ToBlob(b64, mime) {
         ensure(STORE_ATTACHMENTS, { keyPath: "id" });
         ensure(STORE_NEWS, { keyPath: "id" });
         ensure(STORE_AI, { keyPath: "key" });
-      };
+      
+  // Pastikan index byActivityId wujud untuk STORE_ATTACHMENTS
+  try {
+    const att = req.transaction.objectStore(STORE_ATTACHMENTS);
+    if (att && !att.indexNames.contains('byActivityId')) {
+      att.createIndex('byActivityId', 'activityId', { unique: false });
+    }
+  } catch (e) {}
+};
 
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
