@@ -4,6 +4,16 @@
 (() => {
   "use strict";
 
+
+
+// base64 -> Blob (for legacy stored attachments)
+function b64ToBlob(b64, mime) {
+  const bin = atob(b64);
+  const len = bin.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: mime || "application/octet-stream" });
+}
   const KBJPS = {};
   window.KBJPS = KBJPS;
 
@@ -11,7 +21,7 @@
   // Config
   // ----------------------------
   const DB_NAME = "kbjps";
-  const DB_VERSION = 3;
+  const DB_VERSION = 4;
 
   const TZ = "Asia/Kuala_Lumpur";
   const LS_USER = "kbjps_loggedInUser";
@@ -675,6 +685,52 @@
     return all.filter(a => acceptedIds.has(a.activityId));
   }
 
+// List all attachments for a specific activity (for organizer + invitees)
+async function listAttachmentsForActivity(activityId) {
+  const db = await openDb();
+  const tx = db.transaction([STORE_ATTACHMENTS], "readonly");
+  const store = tx.objectStore(STORE_ATTACHMENTS);
+
+  let rows = [];
+  try {
+    if (store.indexNames && store.indexNames.contains("byActivityId")) {
+      rows = await txGetAll(store.index("byActivityId"), activityId);
+    } else {
+      rows = await txGetAll(store);
+      rows = rows.filter(r => r && r.activityId === activityId);
+    }
+  } catch (e) {
+    rows = await txGetAll(store);
+    rows = rows.filter(r => r && r.activityId === activityId);
+  }
+
+  rows.sort((a,b)=> (b.createdAt||0) - (a.createdAt||0));
+  return rows;
+}
+
+// Trigger browser download for attachment record
+async function downloadAttachmentById(attachmentId) {
+  const a = await getAttachmentById(attachmentId);
+  if (!a) throw new Error("Dokumen tidak ditemui");
+
+  const blob = a.blob || (a.data ? b64ToBlob(a.data, a.mime || "application/octet-stream") : null);
+  if (!blob) throw new Error("Dokumen rosak atau tiada data");
+
+  const filename = a.name || ("dokumen-" + attachmentId);
+  const url = URL.createObjectURL(blob);
+
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+    link.remove();
+  }, 500);
+}
+
+
   async function getAttachmentById(id) {
     const db = await openDB();
     return await txGet(db, STORE_ATTACHMENTS, id);
@@ -956,7 +1012,9 @@ Mode ONLINE pula boleh bagi cadangan teks/rumusan bila awak set endpoint AI.`
   KBJPS.attachments = {
     uploadAttachment,
     listAttachmentsForUser,
+    listAttachmentsForActivity,
     getAttachmentById,
+    downloadAttachmentById,
     deleteAttachment
   };
 

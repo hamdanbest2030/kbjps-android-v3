@@ -279,79 +279,140 @@
   }
 
   async function openActivityDetail(activityId){
-    const all = await KBJPS.activities.getAllActivities();
-    const act = all.find(a=>a.id===activityId);
-    if(!act) return;
+  const user = await KBJPS.auth.me();
+  const a = await KBJPS.activities.getById(activityId);
+  if(!a){ alert("Aktiviti tidak ditemui"); return; }
 
-    const regionName = master.regions.find(r=>r.id===act.regionId)?.name || "-";
-    const districtName = master.districts.find(d=>d.id===act.districtId)?.name || "-";
-    const inv = await KBJPS.activities.getInvitationForUser(activityId, user.email);
+  const regionName = (master.regions.find(r=>r.id===a.regionId)||{}).name || a.regionId || "-";
+  const districtName = (master.districts.find(d=>d.id===a.districtId)||{}).name || a.districtId || "-";
 
-    const canAdminControl = (user.role==="SUPERADMIN") || (user.role==="ADMIN" && act.regionId===user.regionId && act.districtId===user.districtId);
+  const inv = await KBJPS.activities.getInvitationForUser(user, activityId);
+  const invStatus = inv ? (inv.status || "PENDING") : "TIADA JEMPUTAN";
+  const invReason = inv && inv.reasonReject ? inv.reasonReject : "";
 
-    let html = `
-      <h3 class="neon-text-sm">${act.title}</h3>
-      <div class="small">${act.type} • <span class="badge ${act.status==='DIBATALKAN'?'danger':'ok'}">${act.status}</span></div>
-      <div class="small">Tarikh/Masa: ${act.startDate} ${act.startTime} → ${act.endDate} ${act.endTime}</div>
-      <div class="small">Lokasi: ${act.location}</div>
-      <div class="small">Wilayah/Daerah: ${regionName} / ${districtName}</div>
-      <div class="small">Penganjur: ${act.organizerEmail}</div>
-      ${act.status==='DIBATALKAN' ? `<div class="status error">Sebab Batal: ${act.cancelReason || '-'}</div>` : ``}
-      <div class="card">
-        <div style="font-weight:800;">Status Jemputan Saya</div>
-        <div class="small">${inv ? `<span class="badge ${inv.status==='PENDING'?'warn':(inv.status==='ACCEPTED'?'ok':'danger')}">${inv.status}</span>` : `Tiada`}</div>
-        ${inv && inv.status==="REJECTED" && inv.reasonReject ? `<div class="small">Sebab: ${inv.reasonReject}</div>` : ``}
+  // Organizer/admin controls
+  const canEdit = (user.role === "SUPERADMIN")
+    || (user.role === "ADMIN" && user.regionId === a.regionId)
+    || (a.organizerEmail && a.organizerEmail === user.email);
+
+  // Build dokumen list
+  let docsHtml = '<div class="muted" style="margin-top:8px;">Memuatkan dokumen...</div>';
+
+  const html = `
+    <div class="modalHead">
+      <div>
+        <div style="font-size:18px;font-weight:900;">${escapeHtml(a.title||"-")}</div>
+        <div class="muted" style="margin-top:4px;">${escapeHtml(a.type||"-")} • ${escapeHtml(a.status||"AKTIF")}</div>
       </div>
-    `;
+    </div>
 
-    // Actions
-    if (user.role==="STAFF" && inv && inv.status==="PENDING" && act.status==="AKTIF") {
-      html += `
-        <div class="row">
-          <button class="btn-primary" onclick="window.__acceptInv('${act.id}')">Terima</button>
-          <button class="btn-secondary" onclick="window.__rejectInv('${act.id}')">Tolak</button>
+    <div class="card">
+      <div><b>Tarikh/Masa:</b> ${fmtDateTime(a.start)} → ${fmtDateTime(a.end)}</div>
+      <div><b>Lokasi:</b> ${escapeHtml(a.location||"-")}</div>
+      <div><b>Wilayah/Daerah:</b> ${escapeHtml(regionName)} / ${escapeHtml(districtName)}</div>
+      <div><b>Penganjur:</b> ${escapeHtml(a.organizerEmail||"-")}</div>
+    </div>
+
+    <div class="card">
+      <div style="font-weight:800;">Status Jemputan Saya</div>
+      <div id="invStatusPill" class="pill" style="margin-top:8px;">${escapeHtml(invStatus)}</div>
+
+      <div id="invReasonBox" class="muted" style="margin-top:8px; display:${invStatus==="REJECTED" && invReason ? "block":"none"};">
+        <b>Alasan:</b> <span id="invReasonText">${escapeHtml(invReason)}</span>
+      </div>
+
+      <div id="invActions" style="margin-top:10px; display:none;">
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button class="btn" style="background:#1aa84b;" onclick="window.__invAccept()">Terima</button>
+          <button class="btn" style="background:#b91c1c;" onclick="window.__invShowReject()">Tolak</button>
         </div>
-      `;
-    }
 
-    if (canAdminControl && act.status==="AKTIF") {
-      html += `
-        <div class="card">
-          <div style="font-weight:800;">Tindakan Admin</div>
-          <button class="tb-btn danger" style="width:100%;" onclick="window.__cancelAct('${act.id}')">Batal Aktiviti</button>
+        <div id="invRejectBox" style="display:none;margin-top:10px;">
+          <textarea id="invRejectReason" class="input" rows="3" placeholder="Nyatakan alasan penolakan..."></textarea>
+          <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:8px;">
+            <button class="btn" style="background:#b91c1c;" onclick="window.__invReject()">Hantar Penolakan</button>
+            <button class="btn" onclick="window.__invCancelReject()">Batal</button>
+          </div>
         </div>
-      `;
-    }
+      </div>
+    </div>
 
-    // Attachments
-    html += `<div class="card"><div style="font-weight:800;">📎 Dokumen Aktiviti</div><div id="attList" class="small">Memuat...</div></div>`;
+    <div class="card">
+      <div style="font-weight:800;">📎 Dokumen Aktiviti</div>
+      <div id="attList">${docsHtml}</div>
+    </div>
 
-    // Upload control
-    const canUpload = (user.role==="SUPERADMIN") || (user.role==="ADMIN" && canAdminControl) || (user.role==="STAFF" && inv && inv.status==="ACCEPTED");
-    if (canUpload) {
-      html += `
-        <div class="card">
-          <div style="font-weight:800;">Muat Naik Dokumen</div>
-          <input class="input" id="attTitle" placeholder="Tajuk dokumen (optional)"/>
-          <textarea class="input" id="attNotes" placeholder="Catatan (optional)"></textarea>
-          <select class="input" id="attCat">
-            <option value="ACTIVITY_ATTACHMENT">ACTIVITY_ATTACHMENT</option>
-            <option value="MANUAL_REPORT">MANUAL_REPORT</option>
-          </select>
-          <input class="input" type="file" id="attFile" accept=".pdf,.doc,.docx"/>
-          <button class="btn-primary" style="width:100%;" onclick="window.__uploadAtt('${act.id}')">Upload</button>
-          <div id="attStatus" class="status" style="display:none;"></div>
-        </div>
-      `;
-    }
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">
+      ${canEdit ? `<button class="btn" onclick="window.__editActivity('${a.id}')">Edit</button>` : ``}
+      ${canEdit ? `<button class="btn" style="background:#7f1d1d;" onclick="window.__deleteActivity('${a.id}')">Padam</button>` : ``}
+      <button class="btn" onclick="closeModal('detailModal')">Tutup</button>
+    </div>
+  `;
 
-    html += `<button class="btn-link" style="width:100%;" onclick="document.getElementById('detailModal').classList.remove('show')">Tutup</button>`;
-    el("detailContent").innerHTML = html;
-    openModal("detailModal");
+  el("detailContent").innerHTML = html;
 
-    // load attachments list
-    await refreshAttList(act.id, canAdminControl);
+  // Style pill based on status
+  const pill = el("invStatusPill");
+  if(invStatus === "ACCEPTED"){ pill.style.background="#0f3d1b"; pill.style.borderColor="#1aa84b"; }
+  else if(invStatus === "REJECTED"){ pill.style.background="#3b0a0a"; pill.style.borderColor="#b91c1c"; }
+  else if(invStatus === "PENDING"){ pill.style.background="#1f2f12"; pill.style.borderColor="#9bdc28"; }
+  else { pill.style.background="#0b1d12"; pill.style.borderColor="#355"; }
+
+  // Invite actions for invitees only
+  const invActions = el("invActions");
+  if(inv && (inv.status === "PENDING" || !inv.status)){
+    invActions.style.display = "block";
+
+    window.__invAccept = async () => {
+      try{
+        await KBJPS.activities.respondInvitation(user, activityId, "ACCEPTED", "");
+        await refresh();
+        closeModal("detailModal");
+        toast("Jemputan diterima");
+      }catch(e){ alert(e.message||String(e)); }
+    };
+
+    window.__invShowReject = () => { el("invRejectBox").style.display="block"; };
+    window.__invCancelReject = () => { el("invRejectBox").style.display="none"; };
+
+    window.__invReject = async () => {
+      const reason = (el("invRejectReason").value||"").trim();
+      if(!reason){ alert("Sila isi alasan penolakan."); return; }
+      try{
+        await KBJPS.activities.respondInvitation(user, activityId, "REJECTED", reason);
+        await refresh();
+        closeModal("detailModal");
+        toast("Jemputan ditolak");
+      }catch(e){ alert(e.message||String(e)); }
+    };
+  } else {
+    window.__invAccept = null;
+    window.__invReject = null;
   }
+
+  // Render attachments
+  try{
+    const docs = await KBJPS.attachments.listAttachmentsForActivity(activityId);
+    if(!docs || docs.length===0){
+      el("attList").innerHTML = '<div class="muted" style="margin-top:8px;">Tiada dokumen.</div>';
+    } else {
+      el("attList").innerHTML = docs.map(d => `
+        <div class="row" style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;">
+          <div style="min-width:0;">
+            <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(d.name||"Dokumen")}</div>
+            <div class="muted" style="font-size:12px;">${escapeHtml(d.mime||"")}</div>
+          </div>
+          <button class="btn" onclick="KBJPS.attachments.downloadAttachmentById('${d.id}')">Muat Turun</button>
+        </div>
+      `).join("");
+    }
+  }catch(e){
+    el("attList").innerHTML = '<div class="muted" style="margin-top:8px;">Gagal memuat dokumen.</div>';
+  }
+
+  openModal("detailModal");
+}
+
 
   async function refreshAttList(activityId, canDelete){
     const wrap = document.getElementById("attList");
